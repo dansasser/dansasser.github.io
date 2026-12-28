@@ -2,9 +2,9 @@
 
 [![GitHub followers](https://img.shields.io/github/followers/dansasser?style=social)](https://github.com/dansasser)
 [![GitHub stars](https://img.shields.io/github/stars/dansasser?style=social)](https://github.com/dansasser?tab=repositories)
-[![Website](https://img.shields.io/badge/Website-dansasser.me-brightgreen)](https://dansasser.me)
+[![Website](https://img.shields.io/badge/Website-dansasser.blog-brightgreen)](https://dansasser.blog)
 [![LinkedIn](https://img.shields.io/badge/LinkedIn-Connect-blue)](https://www.linkedin.com/in/dansasser)
-[![License](https://img.shields.io/badge/License-AGPL%20%7C%20Commercial-orange)](https://dansasser.me/license)
+[![License](https://img.shields.io/badge/License-AGPL%20%7C%20Commercial-orange)](https://github.com/dansasser/SIM-ONE/blob/main/LICENSE)
 
 <img src="assets/headshot.webp" alt="Daniel T. Sasser II Headshot" width="200" />
 
@@ -28,7 +28,7 @@ Core areas of my work include:
 - **Protocol Development**: including ACP (Auxiliary Consolidation Protocol), ESL-Mem, and others  
 - **The Five Laws of Cognitive Governance**: guiding principles for safe, scalable AGI  
 
-<img src="https://dansasser.me/assets/cognitive-architecture-diagram.png" alt="Cognitive Architecture Diagram" width="600" />
+<img src="https://dansasser.blog/assets/img/the-sim-one-standard-a-new-architecture-for-governed-cognition/from-chaos-to-governance-blog.webp" alt="Cognitive Architecture Diagram" width="600" />
 
 ---
 
@@ -41,7 +41,7 @@ Key features include:
 - Governance protocols for reasoning and decision-making  
 - Lightweight design for scaling beyond brute-force models  
 
-<img src="https://dansasser.me/assets/sim-one-architecture.png" alt="SIM-ONE Framework Diagram" width="600" />
+<img src="https://dansasser.blog/assets/img/the-sim-one-standard-a-new-architecture-for-governed-cognition/sim_one_image_3_modular_architecture_flow-blog.webp" alt="SIM-ONE Framework Diagram" width="600" />
 
 🔗 Explore the repo: [SIM-ONE Framework](https://github.com/dansasser/sim-one)  
 
@@ -54,7 +54,7 @@ Beyond cognitive architecture, I work on multiple applied research projects:
 |---------|-------------|------|
 | **GOROMBO** | AI-driven CMS / Dynamic Content Engine (DCE) for small businesses | [GOROMBO](https://gorombo.com) |
 | **WristBeast™** | Wearable fitness + AI engagement platform | Coming soon |
-| **Articles & Research** | Writing on AEO, AGI, Prophetic Singularity, and AI governance | [dansasser.me](https://dansasser.me) |
+| **Articles & Research** | Writing on AEO, AGI, Prophetic Singularity, and AI governance | [dansasser.blog](https://dansasser.blog) |
 
 ---
 
@@ -70,12 +70,12 @@ This research follows a **dual-licensing model**:
 - **AGPL** for public and academic projects  
 - **Commercial license** for proprietary or enterprise use  
 
-Read more: [Licensing](https://dansasser.me/license)  
+Read more: [Licensing](https://github.com/dansasser/SIM-ONE/blob/main/LICENSE)  
 
 ---
 
 ## 🌐 Connect
-- Website: [dansasser.me](https://dansasser.me)  
+- Website: [dansasser.blog](https://dansasser.blog)  
 - LinkedIn: [linkedin.com/in/dansasser](https://www.linkedin.com/in/dansasser)  
 - Dev.to: [dev.to/dansasser](https://dev.to/dansasser)  
 - GitHub: [github.com/dansasser](https://github.com/dansasser)  
