@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://dansasser.github.io/sitemap.xml
+Sitemap: https://dansasser.github.io/sitemap-projects.xml
