@@ -1,0 +1,40 @@
+name: Verify sitemap metadata before release
+on:
+  push:
+    branches: [codex/test-sitemap-metadata]
+permissions:
+  contents: read
+  pages: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Regenerate on the production runtime with the workflow token
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node --test .github/scripts/sitemap.test.mjs
+          node .github/scripts/sitemap.mjs
+          git diff --exit-code -- sitemap.xml
+          test "$(grep -c '<loc>' sitemap.xml)" = 84
+          test "$(grep -c '<lastmod>' sitemap.xml)" = 84
+      - uses: actions/jekyll-build-pages@44a6e6beabd48582f863aeeb6cb2151cc1716697
+      - name: Check direct XML and unchanged public files
+        run: |
+          set -euo pipefail
+          cmp sitemap.xml _site/sitemap-projects.xml
+          for f in sitemap.xml index.html robots.txt google*.html assets/*; do
+            cmp "$f" "_site/$f"
+          done
+          grep -c '<loc>' _site/sitemap-projects.xml
+          sha256sum _site/*.xml
+          node --test .github/scripts/sitemap.test.mjs
