@@ -58,12 +58,20 @@
 
   function syncProjects(repos, complete) {
     const sample = index.querySelector('li').cloneNode(true);
-    for (const card of document.querySelectorAll('.project')) {
-      const repo = repos.get(projectKey(card));
-      if (repo) card.href = projectURL(repo);
-      else if (complete) card.remove();
+    for (const link of document.querySelectorAll('.project, .intro a')) {
+      const repo = repos.get(projectKey(link));
+      if (repo) {
+        link.href = projectURL(repo);
+      } else if (complete) {
+        if (link.classList.contains('project')) link.remove();
+        else link.replaceWith(link.textContent);
+      }
     }
-    document.getElementById('ds-selected').hidden = !document.querySelector('.project');
+    if (!document.querySelector('.project')) {
+      document.getElementById('ds-selected').hidden = true;
+      document.querySelector('.nav-work').hidden = true;
+      document.querySelector('.browse').href = '#ds-index';
+    }
 
     // The existing HTML provides curated descriptions and grouping, never an allowlist.
     for (const row of index.querySelectorAll('li')) {
