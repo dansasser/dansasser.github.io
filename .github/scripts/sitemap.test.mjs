@@ -93,13 +93,15 @@ test('dates use the exact source path at a fixed revision bounded by the public 
   const api = endpoint => {
     if (endpoint.includes('/git/trees/')) {
       trees++;
+      assert.ok(endpoint.endsWith('/git/trees/tree-id?recursive=1'));
       const files = endpoint.includes('dansasser.github.io') ? ['index.html', 'README.md']
         : ['README.md', 'docs/README.md', 'docs/a.md', 'docs/b.md', 'playbook/Studio.html', 'playbook/STUDIO.md'];
-      return { sha: 'fixed', tree: files.map(path => ({ type: 'blob', path })) };
+      return { sha: 'tree-id', tree: files.map(path => ({ type: 'blob', path })) };
     }
     const args = new URLSearchParams(endpoint.split('?')[1]);
-    assert.equal(args.get('sha'), 'fixed');
     assert.equal(args.get('until'), new Date(build).toISOString());
+    if (!args.has('path')) return [{ sha: 'commit-id', commit: { tree: { sha: 'tree-id' } } }];
+    assert.equal(args.get('sha'), 'commit-id');
     const path = args.get('path');
     seen.push(path);
     if (path === 'docs/b.md') return [];
