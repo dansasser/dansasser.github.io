@@ -1,0 +1,67 @@
+name: Refresh portfolio sitemap
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: portfolio-sitemap
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Test topic filtering and URL selection
+        run: node --test .github/scripts/sitemap.test.mjs
+      - name: Check public repositories and their published pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/sitemap.mjs
+      - name: Publish only changed XML
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          if [[ -z "$(git status --porcelain -- sitemap.xml)" ]]; then
+            # Recover if the previous commit succeeded but its build request failed.
+            latest=$(gh api "$repo/pages/builds/latest" --jq '.commit + " " + .status')
+            if [[ "$latest" == "$(git rev-parse HEAD) built" ]]; then
+              echo "Sitemap is unchanged and published."
+              exit 0
+            fi
+            if [[ "$latest" == *" building" || "$latest" == *" queued" ]]; then
+              echo "Pages is already publishing."
+              exit 0
+            fi
+            echo "Sitemap is committed but not published. Retrying the Pages build."
+          else
+            [[ "$(gh api "$repo/commits/main" -q .sha)" == "$(git rev-parse HEAD)" ]] ||
+              { echo "main changed during generation. Retry against the new revision."; exit 1; }
+            args=()
+            if git ls-files --error-unmatch sitemap.xml >/dev/null 2>&1; then
+              args+=(-f "sha=$(git rev-parse HEAD:sitemap.xml)")
+            fi
+            gh api --method PUT "$repo/contents/sitemap.xml" -f branch=main \
+              -f message="Refresh the portfolio sitemap" \
+              -f "content=$(base64 -w 0 sitemap.xml)" "${args[@]}" --jq '.commit.sha'
+          fi
+          # A GITHUB_TOKEN commit alone does not trigger branch-based Pages.
+          gh api --method POST "$repo/pages/builds" --jq .status
