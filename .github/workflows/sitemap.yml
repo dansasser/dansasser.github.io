@@ -40,28 +40,42 @@ jobs:
         run: |
           set -euo pipefail
           repo="repos/$GITHUB_REPOSITORY"
-          if [[ -z "$(git status --porcelain -- sitemap.xml)" ]]; then
-            # Recover if the previous commit succeeded but its build request failed.
-            latest=$(gh api "$repo/pages/builds/latest" --jq '.commit + " " + .status')
-            if [[ "$latest" == "$(git rev-parse HEAD) built" ]]; then
-              echo "Sitemap is unchanged and published."
-              exit 0
-            fi
-            if [[ "$latest" == *" building" || "$latest" == *" queued" ]]; then
-              echo "Pages is already publishing."
-              exit 0
-            fi
-            echo "Sitemap is committed but not published. Retrying the Pages build."
-          else
-            [[ "$(gh api "$repo/commits/main" -q .sha)" == "$(git rev-parse HEAD)" ]] ||
+          target=$(git rev-parse HEAD)
+          changes=$(git status --porcelain -- sitemap.xml)
+          if [[ -n "$changes" ]]; then
+            main=$(gh api "$repo/commits/main" -q .sha)
+            [[ "$main" == "$target" ]] ||
               { echo "main changed during generation. Retry against the new revision."; exit 1; }
             args=()
             if git ls-files --error-unmatch sitemap.xml >/dev/null 2>&1; then
               args+=(-f "sha=$(git rev-parse HEAD:sitemap.xml)")
             fi
-            gh api --method PUT "$repo/contents/sitemap.xml" -f branch=main \
+            target=$(gh api --method PUT "$repo/contents/sitemap.xml" -f branch=main \
               -f message="Refresh the portfolio sitemap" \
-              -f "content=$(base64 -w 0 sitemap.xml)" "${args[@]}" --jq '.commit.sha'
+              -f "content=$(base64 -w 0 sitemap.xml)" "${args[@]}" --jq '.commit.sha')
+            echo "Updated sitemap in $target"
+            # The Contents API can queue Pages automatically. Give that build time to appear.
+            sleep 15
           fi
-          # A GITHUB_TOKEN commit alone does not trigger branch-based Pages.
-          gh api --method POST "$repo/pages/builds" --jq .status
+          latest=$(gh api "$repo/pages/builds/latest" --jq '.commit + " " + .status')
+          case "$latest" in
+            "$target built"|"$target building"|"$target queued")
+              echo "Pages already covers this sitemap ($latest)."
+              exit 0 ;;
+          esac
+          # A later commit can also fail to publish an earlier sitemap. Check the live XML.
+          published=$(node --input-type=module <<'NODE'
+          import { readFile } from 'node:fs/promises';
+          const response = await fetch('https://dansasser.github.io/sitemap.xml', {
+            cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(20000)
+          });
+          if (![200, 404].includes(response.status)) throw new Error('Sitemap HTTP ' + response.status);
+          console.log(response.status === 200 && await response.text() === await readFile('sitemap.xml', 'utf8'));
+          NODE
+          )
+          if [[ "$published" == false ]]; then
+            main=$(gh api "$repo/commits/main" -q .sha)
+            [[ "$main" == "$target" ]] ||
+              { echo "main changed before the build request. Retry on the next run."; exit 1; }
+            gh api --method POST "$repo/pages/builds" --jq .status
+          fi
