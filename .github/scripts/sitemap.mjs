@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { writeFile } from 'node:fs/promises';
 import { setTimeout as wait } from 'node:timers/promises';
+import { pageDates } from './page-dates.mjs';
 
 const site = 'https://dansasser.github.io/';
 const topic = 'governed-cognition';
@@ -38,17 +39,18 @@ function eligible(html, url) {
   return true;
 }
 
-function linkedGuides(html, root) {
+function linkedGuides(html, root, from = root) {
   const guides = new Set();
   for (const [tag] of html.matchAll(/<a\s[^>]*>/gi)) {
     const href = attribute(tag, 'href');
-    if (!href || !URL.canParse(href, root)) continue;
-    const url = new URL(href, root);
+    if (!href || !URL.canParse(href, from)) continue;
+    const url = new URL(href, from);
     url.hash = '';
     if (url.search || !url.href.startsWith(root)) continue;
     const path = url.href.slice(root.length);
     // Include linked guides, references and research papers, not source files or repository policies.
-    if (!/^(?:(?:docs?|playbook|case-studies)\/.+\.html?|(?:docs?|playbook)\/(?:.*\/)?|[^/]+\.html?)$/i.test(path)) continue;
+    if (from !== root && !/^docs?\/.+\.html?$/i.test(path)) continue;
+    if (!/^(?:(?:docs?|playbook|case-studies)\/.+\.html?|(?:docs?|playbook)\/(?:.*\/)?|case-studies\/[\w-]+|[^/]+\.html?)$/i.test(path)) continue;
     if (/^(?:authors?|agents|changelog|contributing|security|support|code_of_conduct|migration_plan)\.html?$/i.test(path)) continue;
     guides.add(url.href);
   }
@@ -57,7 +59,7 @@ function linkedGuides(html, root) {
   return [...guides];
 }
 
-async function readPage(url) {
+async function readPage(url, published) {
   for (let attempt = 0; ; attempt++) {
     try {
       const response = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(20000) });
@@ -71,6 +73,7 @@ async function readPage(url) {
         if (response.status === 401 || response.status === 403) throw new Error('HTTP ' + response.status);
         return null;
       }
+      published.set(url, response.headers.get('last-modified'));
       return await response.text();
     } catch (error) {
       if (attempt === 2) throw new Error('Could not check ' + url, { cause: error });
@@ -85,28 +88,57 @@ async function inspect(urls, task) {
   }
 }
 
-export async function generate(pages, read = readPage) {
+export async function generate(pages, read = readPage, dates = pageDates) {
+  const published = new Map();
   const projects = taggedProjects(pages);
-  const home = await read(site);
+  const home = await read(site, published);
   if (!home || !eligible(home, site)) throw new Error('Homepage unavailable or not indexable');
   const urls = new Set([site]);
-  const guides = new Set();
+  const guides = new Map();
   await inspect(projects, async root => {
-    const html = await read(root);
+    const html = await read(root, published);
     if (!html || !eligible(html, root)) return;
     urls.add(root);
-    for (const link of linkedGuides(html, root)) guides.add(link);
+    for (const link of linkedGuides(html, root)) guides.set(link, root);
   });
-  await inspect([...guides], async link => {
-    const html = await read(link);
+  // One additional hop from documentation indexes. Avoid a recursive site crawl.
+  const additional = new Set();
+  await inspect([...guides], async ([link, root]) => {
+    const html = await read(link, published);
+    if (!html) return;
+    const path = link.slice(root.length);
+    if (/^case-studies\/[\w-]+$/i.test(path)) {
+      // Pages also serves extensionless aliases. Check the declared .html URL itself.
+      for (const [tag] of html.split(/<\/head\s*>/i, 1)[0].matchAll(/<link\s[^>]*>/gi)) {
+        const href = attribute(tag, 'href');
+        if (/\bcanonical\b/i.test(attribute(tag, 'rel')) && URL.canParse(href, link)
+            && new URL(href, link).href === link + '.html') additional.add(link + '.html');
+      }
+      return;
+    }
+    if (!eligible(html, link)) return;
+    urls.add(link);
+    if (/^docs?\/(?:.*\/)?$/i.test(path)) {
+      for (const child of linkedGuides(html, root, link)) additional.add(child);
+    }
+  });
+  await inspect([...additional].filter(link => !guides.has(link)), async link => {
+    const html = await read(link, published);
     if (html && eligible(html, link)) urls.add(link);
   });
-  const entries = [...urls].sort().map(url => {
+  const sorted = [...urls].sort();
+  const modified = await dates(sorted, published);
+  const entries = sorted.map(url => {
     const loc = url.replaceAll('&', '&amp;').replaceAll("'", '&apos;');
-    return '  <url><loc>' + loc + '</loc></url>';
+    const date = modified.get(url);
+    return ['  <url>', '    <loc>' + loc + '</loc>',
+      ...(date ? ['    <lastmod>' + date + '</lastmod>'] : []), '  </url>'].join('\n');
   });
   return ['<?xml version="1.0" encoding="UTF-8"?>',
-    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    '<urlset',
+    '  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"',
+    '  xsi:schemaLocation="http://www.sitemaps.org/schemas/sitemap/0.9 http://www.sitemaps.org/schemas/sitemap/0.9/sitemap.xsd"',
+    '  xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
     ...entries, '</urlset>', ''].join('\n');
 }
 
@@ -115,5 +147,6 @@ if (import.meta.main) {
     { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   const xml = await generate(JSON.parse(json));
   await writeFile('sitemap.xml', xml);
-  console.log('Generated sitemap.xml with ' + xml.match(/<loc>/g).length + ' URLs');
+  console.log('Generated sitemap.xml with ' + xml.match(/<loc>/g).length + ' URLs and '
+    + (xml.match(/<lastmod>/g) ?? []).length + ' source dates');
 }
