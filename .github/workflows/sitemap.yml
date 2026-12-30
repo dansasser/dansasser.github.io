@@ -40,28 +40,29 @@ jobs:
         run: |
           set -euo pipefail
           repo="repos/$GITHUB_REPOSITORY"
-          if [[ -z "$(git status --porcelain -- sitemap.xml)" ]]; then
-            # Recover if the previous commit succeeded but its build request failed.
-            latest=$(gh api "$repo/pages/builds/latest" --jq '.commit + " " + .status')
-            if [[ "$latest" == "$(git rev-parse HEAD) built" ]]; then
-              echo "Sitemap is unchanged and published."
-              exit 0
-            fi
-            if [[ "$latest" == *" building" || "$latest" == *" queued" ]]; then
-              echo "Pages is already publishing."
-              exit 0
-            fi
-            echo "Sitemap is committed but not published. Retrying the Pages build."
-          else
-            [[ "$(gh api "$repo/commits/main" -q .sha)" == "$(git rev-parse HEAD)" ]] ||
+          target=$(git rev-parse HEAD)
+          if [[ -n "$(git status --porcelain -- sitemap.xml)" ]]; then
+            [[ "$(gh api "$repo/commits/main" -q .sha)" == "$target" ]] ||
               { echo "main changed during generation. Retry against the new revision."; exit 1; }
             args=()
             if git ls-files --error-unmatch sitemap.xml >/dev/null 2>&1; then
               args+=(-f "sha=$(git rev-parse HEAD:sitemap.xml)")
             fi
-            gh api --method PUT "$repo/contents/sitemap.xml" -f branch=main \
+            target=$(gh api --method PUT "$repo/contents/sitemap.xml" -f branch=main \
               -f message="Refresh the portfolio sitemap" \
-              -f "content=$(base64 -w 0 sitemap.xml)" "${args[@]}" --jq '.commit.sha'
+              -f "content=$(base64 -w 0 sitemap.xml)" "${args[@]}" --jq '.commit.sha')
+            echo "Updated sitemap in $target"
+            # The Contents API can queue Pages automatically. Give that build time to appear.
+            sleep 15
           fi
-          # A GITHUB_TOKEN commit alone does not trigger branch-based Pages.
-          gh api --method POST "$repo/pages/builds" --jq .status
+          latest=$(gh api "$repo/pages/builds/latest" --jq '.commit + " " + .status')
+          case "$latest" in
+            "$target built"|"$target building"|"$target queued")
+              echo "Pages already covers this sitemap ($latest)."
+              exit 0 ;;
+          esac
+          # Request a build only for an unpublished update, including a failed prior attempt.
+          if [[ "$(gh api "$repo/commits/main" -q .sha)" == "$target" &&
+                "$(gh api "$repo/commits?path=sitemap.xml&per_page=1" -q '.[0].sha')" == "$target" ]]; then
+            gh api --method POST "$repo/pages/builds" --jq .status
+          fi
