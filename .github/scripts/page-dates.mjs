@@ -26,10 +26,12 @@ function sourcePath(path, files) {
   return candidates.find(candidate => files.has(candidate));
 }
 
-async function sources(repo, api) {
-  const tree = await api(repo + '/git/trees/HEAD?recursive=1');
+async function sources(repo, until, api) {
+  const [revision] = await api(repo + '/commits?' + new URLSearchParams({ per_page: 1, until }));
+  if (!revision) return null;
+  const tree = await api(repo + '/git/trees/' + revision.commit.tree.sha + '?recursive=1');
   if (tree.truncated) return null;
-  return { sha: tree.sha, files: new Set(tree.tree.filter(f => f.type === 'blob').map(f => f.path)) };
+  return { revision: revision.sha, files: new Set(tree.tree.filter(f => f.type === 'blob').map(f => f.path)) };
 }
 
 // Use the live build timestamp only as an upper bound. A rebuild or a change to
@@ -42,12 +44,14 @@ export async function pageDates(urls, published, api = github) {
     if (!Number.isFinite(time)) return;
     const [project, ...segments] = new URL(url).pathname.slice(1).split('/');
     const repo = 'repos/dansasser/' + (project || 'dansasser.github.io');
-    if (!trees.has(repo)) trees.set(repo, sources(repo, api));
-    const tree = await trees.get(repo);
+    const until = new Date(time).toISOString();
+    const key = repo + '@' + until;
+    if (!trees.has(key)) trees.set(key, sources(repo, until, api));
+    const tree = await trees.get(key);
     if (!tree) return;
     const path = sourcePath(decodeURIComponent(segments.join('/')), tree.files);
     if (!path) return;
-    const query = new URLSearchParams({ path, sha: tree.sha, per_page: 1, until: new Date(time).toISOString() });
+    const query = new URLSearchParams({ path, sha: tree.revision, per_page: 1, until });
     const [commit] = await api(repo + '/commits?' + query);
     const changed = Date.parse(commit?.commit.committer.date);
     if (Number.isFinite(changed) && changed <= time && changed <= Date.now()) {
